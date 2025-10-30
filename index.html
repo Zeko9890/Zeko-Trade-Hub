@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zeko Trade Hub (Admin Ready)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Load Font Awesome for icons --><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- Configure Tailwind for Inter font and custom colors --><script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-dark': '#000000',
+                        'accent-blue': '#ffffff',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom styles for the 3D canvas */
+        #threejs-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.2;
+        }
+
+        /* Custom styles for smooth modal appearance */
+        .modal-overlay {
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        .modal-content {
+            transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out;
+            transform: scale(0.95);
+            opacity: 0;
+        }
+        .modal-active .modal-content {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        /* Custom styles for white glow on interactive buttons */
+        .glow-on-hover {
+            box-shadow: 0 0 0 0 rgba(255, 255, 255, 0);
+            transition: box-shadow 0.3s ease-in-out, background-color 0.3s, transform 0.2s;
+        }
+        .glow-on-hover:hover {
+            box-shadow: 0 0 18px rgba(255, 255, 255, 0.6);
+        }
+    </style>
+</head>
+<body class="bg-black text-gray-100 font-sans min-h-screen">
+    <!-- 3D Canvas Container --><div id="threejs-container"></div>
+
+    <!-- Main Content Wrapper (z-index 10 to float above 3D effect) --><div class="relative z-10 p-4 md:p-8 max-w-7xl mx-auto">
+        
+        <!-- Header -->
+        <header class="text-center py-12 mb-10 bg-black/50 backdrop-blur-sm rounded-xl shadow-2xl transition duration-500 hover:shadow-white/50 relative">
+            <h1 class="text-5xl md:text-6xl font-extrabold text-white tracking-tight">
+                Zeko Trade Hub
+            </h1>
+            <p class="mt-4 text-xl text-white font-light">Secure Marketplace for Rare In-Game Assets</p>
+            
+            <!-- ADMIN LOGIN BUTTON REMOVED for security - Access via Ctrl + Shift + K -->
+        </header>
+
+        <!-- About Us Section --><section id="about-us" class="mb-16 p-8 bg-black/70 backdrop-blur-sm rounded-xl shadow-inner border border-gray-700">
+            <h2 class="text-4xl font-extrabold text-white mb-4 border-b-2 border-white pb-2">Our Mission: Secure Trading</h2>
+            <p class="text-gray-400 leading-relaxed">
+                The **Zeko Trade Hub** was established by dedicated players to create a secure, transparent, and professional environment for buying and selling ultra-rare in-game assets. We specialize in artifacts, legendary schematics, and high-tier materials that define competitive gameplay.
+            </p>
+            <p class="text-gray-400 leading-relaxed mt-4">
+                Every item listed here is verified for quality and origin. While our platform facilitates the negotiation process, the final secure exchange is handled directly between the parties, ensuring maximum privacy and trust. Trade smarter, not harder.
+            </p>
+        </section>
+
+        <!-- Admin Controls (Hidden by default) --><section id="admin-controls" class="mb-16 hidden" style="display: none;">
+            <div class="flex justify-between items-center mb-6 border-b-2 border-red-400 pb-2">
+                <h2 class="text-4xl font-extrabold text-red-400">ADMIN PANEL</h2>
+                <button 
+                    onclick="returnToUserView()" 
+                    class="px-4 py-2 bg-gray-700 text-white font-semibold rounded-lg hover:bg-gray-600 transition duration-200">
+                    <i class="fas fa-undo mr-2"></i>Return to User View
+                </button>
+            </div>
+            
+            <!-- Item Addition Form --><div class="bg-gray-900 rounded-xl p-6 mb-8 border border-red-700 shadow-2xl">
+                <h3 class="text-2xl font-bold text-white mb-4">Add New Item</h3>
+                <form id="add-item-form" onsubmit="handleAddItem(event)">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <input type="text" id="new-item-name" placeholder="Item Name" required class="w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white">
+                        <input type="number" id="new-item-price" placeholder="Price ($)" min="1" required class="w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white">
+                    </div>
+                    <textarea id="new-item-description" placeholder="Description" rows="2" required class="w-full mt-4 px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white"></textarea>
+                    <select id="new-item-rarity" required class="w-full mt-4 px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white">
+                        <option value="" disabled selected>Select Rarity</option>
+                        <option value="Common">Common</option>
+                        <option value="Uncommon">Uncommon</option>
+                        <option value="Rare">Rare</option>
+                        <option value="Epic">Epic</option>
+                        <option value="Legendary">Legendary</option>
+                        <option value="Mythic">Mythic</option>
+                    </select>
+                    <button type="submit" class="mt-4 w-full py-2 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition duration-200">
+                        Add Item to Market
+                    </button>
+                </form>
+            </div>
+
+            <!-- Filter Management UI --><div class="bg-gray-900 rounded-xl p-6 border border-red-700 shadow-2xl">
+                <h3 class="text-2xl font-bold text-white mb-4">Manage Price Filters</h3>
+                <form id="manage-filters-form" onsubmit="handleFilterUpdate(event)">
+                    <div id="filter-inputs" class="space-y-3">
+                        <!-- Filter inputs will be dynamically rendered here -->
+                    </div>
+                    <button type="button" onclick="addFilterInput()" class="mt-4 w-full py-2 border border-gray-600 text-gray-300 rounded-lg hover:bg-gray-800 transition duration-200">
+                        Add New Range
+                    </button>
+                    <button type="submit" class="mt-4 w-full py-2 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition duration-200">
+                        Save Filter Ranges
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- Search and Filter Bar --><div class="mb-10 p-6 bg-gray-900/50 backdrop-blur-sm rounded-xl shadow-lg border border-gray-800">
+            <input 
+                type="text" 
+                id="search-input"
+                oninput="filterItems()"
+                placeholder="Search for item name, description, or rarity (e.g., Fusion Core, Legendary)..." 
+                class="w-full p-4 text-lg bg-gray-800 border-2 border-gray-700 rounded-xl text-white focus:ring-white focus:border-white transition duration-300 shadow-lg mb-6">
+
+            <!-- Price Filters --><div id="price-filters" class="flex flex-wrap gap-3">
+                <button 
+                    id="all-filter-btn"
+                    onclick="applyFilter('all')" 
+                    class="px-4 py-2 text-sm font-medium rounded-full border border-white text-white bg-white/10 hover:bg-white hover:text-black transition duration-200">
+                    All Prices
+                </button>
+                <!-- Dynamic filter buttons inserted here by renderFilters() -->
+            </div>
+        </div>
+
+        <!-- Item Grid --><section id="item-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"></section>
+
+        <!-- Footer / Contact --><footer class="mt-20 py-8 text-center border-t border-gray-700/50">
+            <p class="text-gray-500 text-sm">
+                &copy; 2024 Trade Hub. All game assets are fictional.
+            </p>
+            <p class="mt-2 text-white hover:text-gray-400 transition duration-200 cursor-pointer" onclick="showMessageBox('Contact Us','For general inquiries, please reach out via our official forums.','info')">Contact & Support
+            </p>
+        </footer>
+    </div>
+
+    <!-- Admin Login Modal (Fixed Z-index and Closing) --><div id="admin-login-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center opacity-0 pointer-events-none z-50" onclick="closeAdminLoginModal()">
+        <div id="admin-login-content" class="modal-content bg-gray-900 rounded-xl p-8 w-11/12 max-w-sm shadow-2xl" onclick="event.stopPropagation()">
+            <h3 class="text-2xl font-bold mb-4 text-white">Admin Access</h3>
+            <p class="text-gray-400 mb-6">Enter the administrative key to access the control panel.</p>
+            <form id="admin-login-form" onsubmit="attemptAdminLogin(event)">
+                <input type="password" id="admin-password" placeholder="Admin Key" required class="w-full px-4 py-3 mb-6 bg-gray-800 border border-gray-600 rounded-lg text-white focus:ring-red-500 focus:border-red-500 transition duration-150">
+                <button type="submit" class="w-full py-2 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition duration-200">
+                    Log In
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Message/Alert Box Modal (Fixed Z-index and Closing) --><div id="message-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center opacity-0 pointer-events-none z-50" onclick="hideMessageBox()">
+        <div id="message-content" class="modal-content bg-gray-900 rounded-xl p-6 w-11/12 max-w-sm shadow-2xl" onclick="event.stopPropagation()">
+            <h3 id="message-title" class="text-xl font-bold mb-3 text-white">Alert</h3>
+            <p id="message-text" class="text-gray-300 mb-6"></p>
+            <button onclick="hideMessageBox()" class="w-full py-2 bg-white text-black font-semibold rounded-lg transition duration-200 glow-on-hover hover:bg-gray-200">Close
+            </button>
+        </div>
+    </div>
+
+    <!-- Request to Buy Modal (Existing) --><div id="request-modal" class="modal-overlay fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center opacity-0 pointer-events-none z-40" onclick="closeRequestModal()">
+        <div id="request-content" class="modal-content bg-gray-900 rounded-xl p-8 w-11/12 max-w-lg shadow-2xl" onclick="event.stopPropagation()">
+            <h3 class="text-2xl font-bold mb-4 text-white">Request Purchase: <span id="item-name-display" class="text-gray-200"></span></h3>
+            <p class="text-gray-400 mb-6">Please provide your contact details and desired purchase quantity.</p>
+            
+            <form id="purchase-form" onsubmit="handlePurchase(event)">
+                <input type="hidden" id="requested-item-id">
+                <div class="mb-4">
+                    <label for="contact-name" class="block text-sm font-medium text-gray-300 mb-1">Your In-Game Alias</label>
+                    <input type="text" id="contact-name" required class="w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white focus:ring-white focus:border-white transition duration-150">
+                </div>
+                <div class="mb-4">
+                    <label for="contact-email" class="block text-sm font-medium text-gray-300 mb-1">Contact Email</label>
+                    <input type="email" id="contact-email" required class="w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white focus:ring-white focus:border-white transition duration-150">
+                </div>
+                <div class="mb-6">
+                    <label for="quantity" class="block text-sm font-medium text-gray-300 mb-1">Quantity</label>
+                    <input type="number" id="quantity" value="1" min="1" required class="w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white focus:ring-white focus:border-white transition duration-150">
+                </div>
+                
+                <div class="flex justify-end space-x-4">
+                    <button type="button" onclick="closeRequestModal()" class="px-5 py-2 border border-gray-500 text-gray-300 rounded-lg hover:bg-gray-700 transition duration-200 glow-on-hover">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-5 py-2 bg-white text-black font-semibold rounded-lg shadow-md hover:shadow-lg glow-on-hover hover:bg-gray-200">Submit Request
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBAL STATE ---
+        let ITEMS = [
+            { id: 1, name: "Fusion Core", price: 1500, description: "A highly unstable energy source, essential for Tier 5 crafting.", rarity: "Legendary" },
+            { id: 2, name: "Aetherial Dust", price: 50, description: "Rare byproduct from nebula mining. Used in cosmetic dyes.", rarity: "Uncommon" },
+            { id: 3, name: "Exotic Chassis Blueprint", price: 550, description: "Schematics for a lightning-fast combat vehicle.", rarity: "Rare" },
+            { id: 4, name: "Titanium Alloy Ingot", price: 120, description: "Base material for high-tier armor plating.", rarity: "Common" },
+            { id: 5, name: "Chronos Gem", price: 2800, description: "Artifact capable of minor temporal manipulation.", rarity: "Mythic" },
+            { id: 6, name: "Void Shard", price: 750, description: "Fragment of a dimensional rift, holds dark energy.", rarity: "Epic" },
+        ];
+
+        // Default Price Ranges, stored as [min, max, label]
+        let PRICE_RANGES = [
+            [0, 100, "Under $100"],
+            [101, 500, "$101 - $500"],
+            [501, 1500, "$501 - $1,500"],
+            [1501, 999999, "Over $1,500"],
+        ];
+
+        let isAdmin = false;
+        let activePriceFilter = 'all'; // 'all' or '0-100', '101-500', etc.
+
+        // --- ADMIN LOGIN/TOGGLE LOGIC ---
+
+        const ADMIN_PASSWORD = "admin123";
+
+        /** Opens the Admin Login modal */
+        window.openAdminLoginModal = function() {
+            const modal = document.getElementById('admin-login-modal');
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modal.classList.add('modal-active');
+            document.getElementById('admin-password').focus();
+        }
+
+        /** Ensures the modal closes reliably after the click */
+        window.closeAdminLoginModal = function() {
+            const modal = document.getElementById('admin-login-modal');
+            modal.classList.remove('modal-active');
+            // Wait for 300ms transition, then fully hide the overlay
+            setTimeout(() => {
+                modal.classList.add('opacity-0', 'pointer-events-none');
+            }, 300); 
+            document.getElementById('admin-login-form').reset();
+        }
+
+        window.attemptAdminLogin = function(event) {
+            event.preventDefault();
+            const password = document.getElementById('admin-password').value;
+            
+            if (password === ADMIN_PASSWORD) {
+                isAdmin = true;
+                closeAdminLoginModal();
+                toggleAdminView(true);
+                showMessageBox('Access Granted', 'Welcome back, Administrator. The control panel is now visible.', 'success');
+            } else {
+                showMessageBox('Access Denied', 'Invalid administrative key.', 'error');
+            }
+        }
+
+        window.toggleAdminView = function(show) {
+            const adminPanel = document.getElementById('admin-controls');
+            adminPanel.style.display = show ? 'block' : 'none';
+            if (show) {
+                renderFilterInputs(); // Load current filter ranges into the admin panel
+            }
+        }
+        
+        /** Function to switch back to the public view */
+        window.returnToUserView = function() {
+            isAdmin = false;
+            toggleAdminView(false);
+            showMessageBox('Logged Out', 'You have returned to the public marketplace view.', 'info');
+        }
+
+        /** Handles the secret keyboard combination to open the admin panel: Ctrl + Shift + K */
+        window.handleSecretAdminAccess = function(e) {
+            // Check for Ctrl/Cmd + Shift + K
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'K') {
+                e.preventDefault(); // Prevent default browser behavior
+                // Only open if the panel is not already open
+                if (!isAdmin && document.getElementById('admin-login-modal').classList.contains('pointer-events-none')) {
+                    openAdminLoginModal();
+                    console.log("Admin access sequence detected: Ctrl+Shift+K. Opening login panel.");
+                }
+            }
+        }
+
+
+        // --- PRICE FILTER LOGIC (ADMIN & USER) ---
+
+        /** Renders the price filter buttons in the main marketplace view. */
+        window.renderFilters = function() {
+            const filterContainer = document.getElementById('price-filters');
+            const allButton = document.getElementById('all-filter-btn');
+            
+            // Clear existing dynamic filters (keep 'All Prices' button)
+            const dynamicFilters = filterContainer.querySelectorAll('.dynamic-filter-btn');
+            dynamicFilters.forEach(btn => btn.remove());
+
+            // Set 'All Prices' button style
+            allButton.className = activePriceFilter === 'all'
+                ? 'px-4 py-2 text-sm font-medium rounded-full border border-white text-black bg-white transition duration-200'
+                : 'px-4 py-2 text-sm font-medium rounded-full border border-white text-white bg-white/10 hover:bg-white hover:text-black transition duration-200';
+
+            // Create new filter buttons
+            PRICE_RANGES.forEach((range, index) => {
+                const [min, max, label] = range;
+                const rangeKey = `${min}-${max}`;
+                const isActive = activePriceFilter === rangeKey;
+
+                const button = document.createElement('button');
+                button.textContent = label;
+                button.onclick = () => applyFilter(rangeKey);
+                button.className = isActive
+                    ? 'dynamic-filter-btn px-4 py-2 text-sm font-medium rounded-full border border-white text-black bg-white transition duration-200'
+                    : 'dynamic-filter-btn px-4 py-2 text-sm font-medium rounded-full border border-white text-white bg-white/10 hover:bg-white hover:text-black transition duration-200';
+                
+                filterContainer.appendChild(button);
+            });
+        }
+
+        /** Applies the selected filter and re-renders items. */
+        window.applyFilter = function(rangeKey) {
+            activePriceFilter = rangeKey;
+            renderFilters(); // Re-render buttons to update active style
+            filterItems(); // Re-render items based on new filter
+        }
+
+        // --- ITEM ADDITION (ADMIN ONLY) ---
+        
+        window.handleAddItem = function(event) {
+            event.preventDefault();
+            if (!isAdmin) return;
+
+            const name = document.getElementById('new-item-name').value;
+            const price = parseInt(document.getElementById('new-item-price').value);
+            const description = document.getElementById('new-item-description').value;
+            const rarity = document.getElementById('new-item-rarity').value;
+
+            // Generate a unique ID (simple sequential ID for demo)
+            const newId = ITEMS.length > 0 ? Math.max(...ITEMS.map(item => item.id)) + 1 : 1;
+            
+            const newItem = { id: newId, name, price, description, rarity };
+            ITEMS.push(newItem);
+
+            document.getElementById('add-item-form').reset();
+            filterItems();
+            showMessageBox('Item Added', `${name} ($${price}) added successfully to the marketplace.`, 'success');
+        }
+
+        // --- FILTER MANAGEMENT (ADMIN ONLY) ---
+
+        /** Renders the input fields for managing filter ranges in the Admin Panel. */
+        window.renderFilterInputs = function() {
+            const container = document.getElementById('filter-inputs');
+            container.innerHTML = '';
+            
+            PRICE_RANGES.forEach((range, index) => {
+                const [min, max, label] = range;
+                const div = document.createElement('div');
+                div.className = 'flex gap-2 items-center';
+                div.innerHTML = `
+                    <input type="number" name="min" value="${min}" placeholder="Min Price" required class="px-2 py-1 bg-gray-700 rounded-lg w-1/4 text-sm">
+                    <span class="text-gray-400">-</span>
+                    <input type="number" name="max" value="${max}" placeholder="Max Price" required class="px-2 py-1 bg-gray-700 rounded-lg w-1/4 text-sm">
+                    <input type="text" name="label" value="${label}" placeholder="Label (e.g., Under $100)" required class="px-2 py-1 bg-gray-700 rounded-lg flex-grow text-sm">
+                    <button type="button" onclick="removeFilterInput(${index})" class="text-red-500 hover:text-red-400 p-1"><i class="fas fa-trash-alt"></i></button>
+                `;
+                container.appendChild(div);
+            });
+        }
+        
+        /** Adds a new, empty filter input row to the admin form. */
+        window.addFilterInput = function() {
+            PRICE_RANGES.push([0, 0, "New Range"]);
+            renderFilterInputs();
+        }
+
+        /** Removes a filter input row from the admin form. */
+        window.removeFilterInput = function(index) {
+            if (PRICE_RANGES.length > 1) {
+                PRICE_RANGES.splice(index, 1);
+                renderFilterInputs();
+            } else {
+                showMessageBox('Warning', 'Cannot remove the last filter range.', 'info');
+            }
+        }
+
+        /** Handles submission of the filter management form. */
+        window.handleFilterUpdate = function(event) {
+            event.preventDefault();
+            if (!isAdmin) return;
+
+            const form = document.getElementById('manage-filters-form');
+            const inputs = form.querySelectorAll('#filter-inputs > div');
+            const newRanges = [];
+
+            let isValid = true;
+            inputs.forEach(div => {
+                const min = parseInt(div.querySelector('input[name="min"]').value);
+                const max = parseInt(div.querySelector('input[name="max"]').value);
+                const label = div.querySelector('input[name="label"]').value;
+                
+                if (isNaN(min) || isNaN(max) || min < 0 || max < 0 || label.trim() === '') {
+                    isValid = false;
+                }
+                // Only push valid ranges
+                newRanges.push([min, max, label]);
+            });
+
+            if (!isValid) {
+                 showMessageBox('Error', 'Please ensure all Min/Max prices are valid positive numbers and all labels are filled.', 'error');
+                 return;
+            }
+
+            // Sort ranges by min value to ensure logical filtering
+            newRanges.sort((a, b) => a[0] - b[0]);
+            
+            PRICE_RANGES = newRanges;
+            renderFilterInputs(); // Re-render admin view with new ranges
+            renderFilters(); // Update user filters
+            filterItems(); // Apply new filtering rules
+            showMessageBox('Filters Updated', 'Price filter ranges have been successfully updated.', 'success');
+        }
+
+        // --- ITEM RENDERING LOGIC (Updated to include filtering) ---
+
+        /**
+         * Renders all item cards to the grid, filtered by search query and price range.
+         */
+        window.filterItems = function() {
+            const grid = document.getElementById('item-grid');
+            if (!grid) return;
+
+            const query = document.getElementById('search-input').value;
+            const lowerCaseQuery = query.toLowerCase().trim();
+
+            let activeRange = null;
+            if (activePriceFilter !== 'all') {
+                const parts = activePriceFilter.split('-');
+                activeRange = PRICE_RANGES.find(r => `${r[0]}-${r[1]}` === activePriceFilter);
+            }
+
+
+            const filteredItems = ITEMS.filter(item => {
+                // 1. Search Filter
+                const searchMatch = item.name.toLowerCase().includes(lowerCaseQuery) ||
+                                    item.description.toLowerCase().includes(lowerCaseQuery) ||
+                                    item.rarity.toLowerCase().includes(lowerCaseQuery);
+
+                if (!searchMatch) return false;
+
+                // 2. Price Filter
+                if (activePriceFilter === 'all') return true;
+
+                if (activeRange) {
+                    const [min, max] = activeRange;
+                    return item.price >= min && item.price <= max;
+                }
+                
+                return false; // Should not happen if activeRange is found
+            });
+
+            grid.innerHTML = filteredItems.map(createItemCard).join('');
+        }
+
+        // --- UTILITY FUNCTIONS (no major change) ---
+
+        function getRarityClasses(rarity) {
+            switch (rarity) {
+                case 'Common': return 'bg-gray-800 text-gray-400';
+                case 'Uncommon': return 'bg-gray-800 text-white border border-gray-600';
+                case 'Rare': return 'bg-gray-800 text-white border border-gray-600';
+                case 'Epic': return 'bg-gray-800 text-white border border-gray-600';
+                case 'Legendary': return 'bg-gray-800 text-white border border-gray-600';
+                case 'Mythic': return 'bg-gray-800 text-white border border-gray-600';
+                default: return 'bg-gray-800 text-gray-400';
+            }
+        }
+
+        function createItemCard(item) {
+            const rarityClass = getRarityClasses(item.rarity);
+            const imgUrl = `https://placehold.co/400x200/000000/FFFFFF?text=${item.name.replace(/\s/g, '+')}`;
+
+            return `
+                <div class="bg-gray-900 rounded-xl shadow-xl overflow-hidden transform hover:scale-[1.02] transition duration-300 ease-in-out border border-gray-800 hover:border-white/50">
+                    <img src="${imgUrl}" alt="${item.name}" class="w-full h-48 object-cover" onerror="this.onerror=null;this.src='https://placehold.co/400x200/000000/808080?text=Asset+Image';">
+                    <div class="p-6">
+                        <div class="flex justify-between items-start mb-3">
+                            <h2 class="text-2xl font-bold text-white">${item.name}</h2>
+                            <span class="px-3 py-1 text-xs font-semibold rounded-full ${rarityClass}">${item.rarity}</span>
+                        </div>
+                        <p class="text-gray-400 mb-4 text-sm">${item.description}</p>
+                        <div class="flex justify-between items-center mt-auto">
+                            <p class="text-3xl font-extrabold text-white">$${item.price.toLocaleString()}</p>
+                            <button 
+                                onclick="openRequestModal(${item.id})"
+                                class="px-6 py-2 bg-white text-black font-semibold rounded-lg shadow-lg hover:bg-gray-200 transition duration-200 transform hover:shadow-white/50 active:scale-95 glow-on-hover">Buy Request
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- MODAL AND MESSAGE BOX LOGIC (Existing) ---
+        
+        const requestModal = document.getElementById('request-modal');
+        const requestContent = document.getElementById('request-content');
+        const itemNameDisplay = document.getElementById('item-name-display');
+        const requestedItemId = document.getElementById('requested-item-id');
+        const messageModal = document.getElementById('message-modal');
+        const messageTitle = document.getElementById('message-title');
+        const messageText = document.getElementById('message-text');
+
+        window.openRequestModal = function(itemId) {
+            const item = ITEMS.find(i => i.id === itemId);
+            if (!item) { showMessageBox('Error', 'Item not found. Please refresh and try again.', 'error'); return; }
+            itemNameDisplay.textContent = item.name;
+            requestedItemId.value = itemId;
+            requestModal.classList.remove('opacity-0', 'pointer-events-none');
+            requestModal.classList.add('modal-active');
+            requestContent.focus();
+        }
+
+        window.closeRequestModal = function() {
+            requestModal.classList.remove('modal-active');
+            setTimeout(() => {
+                requestModal.classList.add('opacity-0', 'pointer-events-none');
+            }, 300);
+            document.getElementById('purchase-form').reset();
+        }
+
+        window.handlePurchase = function(event) {
+            event.preventDefault();
+            const quantity = document.getElementById('quantity').value;
+            const itemName = document.getElementById('item-name-display').textContent;
+            const contactEmail = document.getElementById('contact-email').value;
+            closeRequestModal();
+            showMessageBox('Request Sent!', `Your request to purchase ${quantity}x ${itemName} has been logged. We will contact you at ${contactEmail} soon!`, 'success');
+        }
+
+        window.showMessageBox = function(title, message, type = 'info') {
+            messageTitle.textContent = title;
+            messageText.textContent = message;
+            messageTitle.className = 'text-xl font-bold mb-3';
+            if (type === 'success') { messageTitle.classList.add('text-green-400'); } 
+            else if (type === 'error') { messageTitle.classList.add('text-red-400'); } 
+            else { messageTitle.classList.add('text-white'); }
+            messageModal.classList.remove('opacity-0', 'pointer-events-none');
+            messageModal.classList.add('modal-active');
+        }
+
+        /** Ensures the modal closes reliably after the click */
+        window.hideMessageBox = function() {
+            messageModal.classList.remove('modal-active');
+            // Wait for 300ms transition, then fully hide the overlay
+            setTimeout(() => {
+                messageModal.classList.add('opacity-0', 'pointer-events-none');
+            }, 300);
+        }
+
+
+        // --- THREE.JS IMPLEMENTATION (Existing) ---
+        let scene, camera, renderer, crystal, container, stars, blinkingLines;
+        const lineCount = 50;
+
+        function initThreeJS() {
+            container = document.getElementById('threejs-container');
+            if (!container) return;
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.z = 5;
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            container.appendChild(renderer.domElement);
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.2); 
+            scene.add(ambientLight);
+            const pointLight = new THREE.PointLight(0xffffff, 1.0, 100); 
+            pointLight.position.set(5, 5, 5);
+            scene.add(pointLight);
+            const geometry = new THREE.IcosahedronGeometry(1.5, 1);
+            const material = new THREE.MeshPhongMaterial({
+                color: 0xffffff, wireframe: true, transparent: true, opacity: 0.7, shininess: 100
+            });
+            crystal = new THREE.Mesh(geometry, material);
+            scene.add(crystal);
+            const solidMaterial = new THREE.MeshPhongMaterial({
+                color: 0x111111, emissive: 0x000000, transparent: true, opacity: 0.3, flatShading: true
+            });
+            const solidCrystal = new THREE.Mesh(geometry, solidMaterial);
+            solidCrystal.scale.set(0.95, 0.95, 0.95);
+            crystal.add(solidCrystal);
+            const starGeometry = new THREE.BufferGeometry();
+            const starCount = 1000;
+            const positions = new Float32Array(starCount * 3);
+            const starRange = 300;
+            for (let i = 0; i < starCount * 3; i += 3) {
+                positions[i] = (Math.random() - 0.5) * starRange;
+                positions[i + 1] = (Math.random() - 0.5) * starRange;
+                positions[i + 2] = (Math.random() - 0.5) * starRange;
+            }
+            starGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const starMaterial = new THREE.PointsMaterial({
+                color: 0xffffff, size: 0.5, transparent: true, opacity: 0.6
+            });
+            stars = new THREE.Points(starGeometry, starMaterial);
+            scene.add(stars);
+            const lineSegments = [];
+            for (let i = 0; i < lineCount; i++) {
+                const startX = (Math.random() - 0.5) * 50;
+                const startY = (Math.random() - 0.5) * 50;
+                const startZ = (Math.random() - 0.5) * 50;
+                const endX = startX + (Math.random() - 0.5) * 5;
+                const endY = startY + (Math.random() - 0.5) * 5;
+                const endZ = startZ + (Math.random() - 0.5) * 5;
+                const points = [];
+                points.push(new THREE.Vector3(startX, startY, startZ));
+                points.push(new THREE.Vector3(endX, endY, endZ));
+                const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+                const lineMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+                const line = new THREE.LineSegments(lineGeo, lineMat);
+                scene.add(line);
+                lineSegments.push({ line: line, blinkState: Math.random() * Math.PI * 2 });
+            }
+            blinkingLines = lineSegments;
+            window.addEventListener('resize', onWindowResize, false);
+            container.addEventListener('mousemove', onMouseMove, false);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            crystal.rotation.x += 0.0008;
+            crystal.rotation.y += 0.0015;
+            stars.rotation.y += 0.00003;
+            blinkingLines.forEach(item => {
+                item.blinkState += 0.05 + Math.random() * 0.02;
+                item.line.material.opacity = Math.abs(Math.sin(item.blinkState)) * 0.7;
+            });
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+        
+        function onMouseMove(event) {
+            const x = (event.clientX / container.clientWidth) * 2 - 1;
+            const y = -(event.clientY / container.clientHeight) * 2 + 1;
+            crystal.position.x += (x * 0.5 - crystal.position.x) * 0.05;
+            crystal.position.y += (y * 0.5 - crystal.position.y) * 0.05;
+            stars.rotation.x = y * 0.005;
+            stars.rotation.y = x * 0.005;
+        }
+
+
+        // --- INITIALIZATION ---
+        window.onload = function () {
+            // 1. Initialize and start the 3D scene
+            initThreeJS();
+            animate();
+            
+            // 2. Render UI elements
+            renderFilters();
+            filterItems();
+            
+            // 3. Ensure admin panel is hidden on load
+            toggleAdminView(false); 
+            
+            // 4. Attach secret key listener
+            document.addEventListener('keydown', handleSecretAdminAccess);
+        };
+
+    </script>
+</body>
+</html>
